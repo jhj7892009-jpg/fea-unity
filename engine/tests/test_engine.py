@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import gmsh
-from feaengine import FeaError, analysis, assemble, binfile, loads, mesh, solve, verify
+from feaengine import FeaError, analysis, assemble, binfile, ccx, loads, mesh, solve, verify
 from feaengine.materials import elasticity, resolve
 
 BRACKET = Path(__file__).parent.parent / "examples" / "bracket.step"
@@ -132,3 +132,51 @@ def test_warnings(tmp_path):
 
 def test_density_unit():
     assert resolve("al6061-t6")["rho"] == pytest.approx(2.7e-9)
+
+
+@pytest.fixture(scope="module")
+def holes(tmp_path_factory):
+    """구멍이 많아 메시를 더 거칠게 만들 수 없는 판"""
+    f = tmp_path_factory.mktemp("holes") / "model.step"
+    with mesh.session():
+        o = gmsh.model.occ
+        o.addBox(0, 0, 0, 24, 24, 3)
+        o.cut([(3, 1)], [(3, o.addCylinder(5 + 7 * i, 5 + 7 * j, 0, 0, 0, 3, 1.5)) for i in range(3) for j in range(3)])
+        o.synchronize()
+        gmsh.write(str(f))
+    return f
+
+
+def test_comparison_uses_really_different_meshes(holes):
+    with mesh.session():
+        mesh.load_shape(holes)
+        v = mesh.preview()["volume"]
+        m = mesh.volume_mesh(v, 6000)
+        fine, rough = mesh.comparison_pair(m, v)
+        assert fine.dof >= mesh.MIN_RATIO * rough.dof
+        assert rough is m                                               # 거칠게 못 하니 더 촘촘한 쪽을 만들었다
+        assert mesh.comparison_pair(m, v, limit=m.dof)[1] is None       # 그것도 못 하면 비교하지 않는다
+
+
+def test_no_pass_without_comparison(holes, tmp_path, monkeypatch):
+    monkeypatch.setattr(mesh, "comparison_pair", lambda m, *a: (m, None))
+    with mesh.session():
+        mesh.load_shape(holes)
+        ends = {round(f["center"][0], 3): f["id"] for f in mesh.preview()["faces"]}
+    s, _ = analysis.run(holes, {**SPEC, "verify": True, "mesh": {"size_mm": 3}, "fixed": [{"faces": [ends[0]]}],
+                                "loads": [{"type": "force", "faces": [ends[24]], "newton": [0, 0, -1]}]}, tmp_path)
+    level = {c["id"]: c["level"] for c in s["checks"]}
+    assert level["conv_none"] == "warn" and "conv_vm" not in level and "convergence" not in s
+
+
+def test_calculix_runs_on_one_thread(box, tmp_path, monkeypatch):
+    seen = {}
+
+    def fake(cmd, env, **kw):
+        seen.update(env)
+        raise FeaError("여기까지")
+    monkeypatch.setattr(ccx, "find", lambda: "ccx")
+    monkeypatch.setattr(ccx.subprocess, "run", fake)
+    with pytest.raises(FeaError, match="여기까지"):
+        ccx.cross_check(tmp_path, box, verify.AL, np.zeros(box.dof), np.zeros(0, int), np.zeros(box.dof))
+    assert seen["OMP_NUM_THREADS"] == seen["NUMBER_OF_CPUS"] == "1"

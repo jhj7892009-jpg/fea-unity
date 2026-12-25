@@ -9,6 +9,7 @@ import gmsh
 from . import FeaError
 
 STEP_EXT, STL_EXT = {".step", ".stp"}, {".stl"}
+MIN_RATIO = 1.8     # 메시 비교에 필요한 자유도 차이 (요소 크기로는 약 1.2배)
 
 
 @dataclass
@@ -17,6 +18,7 @@ class Mesh:
     conn: np.ndarray                # 사면체 연결 (ne x 10)
     faces: dict = field(default_factory=dict)   # CAD 면 번호 -> 삼각형 (nt x 6)
     size: float = 0.0               # 요소 크기 (mm)
+    curvature: float = 16           # 원 한 바퀴를 나눈 수
 
     @property
     def dof(self):
@@ -171,7 +173,9 @@ def _generate(size, curvature=16):
     gmsh.option.setNumber("Mesh.SecondOrderLinear", 1)      # 변을 직선으로 (엔진의 가정과 맞춤)
     gmsh.model.mesh.generate(3)
     gmsh.model.mesh.setOrder(2)
-    return extract(size)
+    m = extract(size)
+    m.curvature = curvature
+    return m
 
 
 def extract(size=0.0):
@@ -218,3 +222,28 @@ def volume_mesh(volume, target_dof, max_dof=700_000, size=None, tries=4):
     if m.dof > max_dof:
         raise FeaError(f"자유도가 {m.dof:,}개로 상한 {max_dof:,}개를 넘습니다. 메시를 더 거칠게 하세요.")
     return m
+
+
+def comparison_pair(m, volume, max_dof=700_000, limit=300_000):
+    """메시 비교에 쓸 (촘촘한 메시, 거친 메시). 자유도가 MIN_RATIO배 이상 차이 나야 비교에 뜻이 있다.
+    구멍이 많은 부품은 더 거칠게 만들 수 없으므로, 반대로 더 촘촘한 메시를 만들어 그것을 결과로 쓴다.
+    limit을 넘어 계산이 너무 커지면 거친 메시 자리에 None을 돌려준다."""
+    try:
+        rough = volume_mesh(volume, max(m.dof / 3, 6000), max_dof)
+        if m.dof >= MIN_RATIO * rough.dof:
+            return m, rough
+    except FeaError:
+        pass
+    limit = min(limit, max_dof)
+    for i in range(1, 8):
+        if MIN_RATIO * m.dof > limit:
+            break
+        try:
+            finer = _generate(m.size / 1.25**i, m.curvature * 1.25**min(i, 3))
+        except Exception:                       # 촘촘한 메시가 실패해도 원래 결과는 보여 준다
+            continue
+        if finer.dof > limit:
+            break
+        if finer.dof >= MIN_RATIO * m.dof:
+            return finer, m
+    return m, None

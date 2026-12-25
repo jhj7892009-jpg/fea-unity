@@ -72,7 +72,7 @@ def run(path, spec, workdir, progress=lambda p, t: None):
         lo, hi = meshing.bbox()
         progress(0.05, "메시를 만드는 중")
         m = meshing.volume_mesh(volume, target, max_dof, ms.get("size_mm"))
-        rough = meshing.volume_mesh(volume, max(m.dof / 3, 6000), max_dof) if verify else None
+        m, rough = meshing.comparison_pair(m, volume, max_dof) if verify else (m, None)
     t_mesh = time.time() - t0
     span = float(np.linalg.norm(hi - lo))
     summary = {"analysis": kind, "material": mat["name"], "dof": m.dof, "elements": len(m.conn),
@@ -125,7 +125,10 @@ def run(path, spec, workdir, progress=lambda p, t: None):
         checks.append(_check("balance", gap < 1e-3, "반력과 하중이 맞음" if gap < 1e-3 else
                              f"반력과 하중이 {gap:.1%} 다릅니다. 이 결과는 쓰지 마세요.",
                              None if gap < 1e-3 else "fail"))
-        if verify:
+        if verify and rough is None:
+            checks.append(_check("conv_none", False, "이 부품은 메시를 바꿔 비교할 수 없었습니다. "
+                                 "최대 응력이 얼마나 정확한지 확인되지 않았습니다."))
+        elif verify:
             progress(0.65, "거친 메시로 한 번 더 풀어 비교하는 중")
             q = _solve_static(rough, mat, spec)
             du = abs(np.linalg.norm(q["u"].reshape(-1, 3), axis=1).max() / disp[j] - 1)

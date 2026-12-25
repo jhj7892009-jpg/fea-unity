@@ -44,6 +44,15 @@ namespace FeaUnity.Client
         public bool Verify = true, Calculix;
         public readonly List<Condition> Conditions = new List<Condition>();
 
+        /// <summary>결과를 바꾸는 조건만 모은 글자. 계산할 때와 지금이 다르면 결과는 옛것이다.</summary>
+        public static string ResultKey(bool modal, object material, string meshLevel, IEnumerable<Condition> conditions)
+        {
+            var s = new AnalysisSpec { Modal = modal, Material = material, MeshLevel = meshLevel };
+            // 진동 해석은 하중을 쓰지 않으므로 하중이 바뀌어도 결과는 그대로다
+            s.Conditions.AddRange(conditions.Where(c => !modal || c.Kind == ConditionKind.Fixed));
+            return s.ToJson();
+        }
+
         public string ToJson()
         {
             var loads = new List<object>();

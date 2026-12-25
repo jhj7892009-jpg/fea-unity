@@ -49,7 +49,9 @@ def cross_check(workdir, mesh, mat, F, fixed, u, max_dof=200_000):
         raise FeaError(f"CalculiX 검산은 {max_dof:,} 자유도까지만 합니다.")
     wd = Path(workdir)
     write_input(wd / "check.inp", mesh, mat, F, fixed)
-    env = dict(os.environ, OMP_NUM_THREADS=str(os.cpu_count() or 1))
+    # 여러 스레드로 돌리면 CalculiX가 가끔 틀린 변위를 낸다 (2.21에서 40번 중 2번). 검산은 정확해야 하므로 하나만 쓴다.
+    env = dict(os.environ, **{k: "1" for k in ("OMP_NUM_THREADS", "NUMBER_OF_CPUS", "CCX_NPROC_STIFFNESS",
+                                               "CCX_NPROC_RESULTS", "CCX_NPROC_EQUATION_SOLVER")})
     flags = {"creationflags": 0x08000000} if os.name == "nt" else {}    # 검은 창 숨기기
     r = subprocess.run([exe, "check"], cwd=wd, capture_output=True, text=True, errors="ignore",
                        env=env, stdin=subprocess.DEVNULL, **flags)

@@ -55,6 +55,7 @@ namespace FeaUnity
         int field, mode;
         float deform = 1, range = 1, autoScale = 1;
         double yieldStress;
+        string resultKey = "";                                          // 지금 결과를 계산했을 때의 조건
         Texture2D legend, legendSafety;
 
         Vector2 leftScroll, rightScroll, dragStart, lastMouse;
@@ -150,6 +151,7 @@ namespace FeaUnity
             spec.Modal = analysis == 1;
             spec.MeshLevel = LevelIds[level];
             spec.Material = MaterialValue(out yieldStress);
+            string key = CurrentKey();
             progress = 0;
             status = "계산을 맡기는 중";
             try
@@ -173,7 +175,7 @@ namespace FeaUnity
                 summary = s["summary"];
                 result = r;
                 resultIsModal = spec.Modal;
-                resultView = true; stale = false;
+                resultView = true; stale = false; resultKey = key;
                 mode = 0; deform = 1; range = 1;
                 animate = resultIsModal;
                 view.SetResult(r);
@@ -202,13 +204,14 @@ namespace FeaUnity
             if (c.Kind != ConditionKind.Gravity) c.Faces = selected.OrderBy(x => x).ToArray();
             spec.Conditions.Add(c);
             selected.Clear();
-            Changed();
+            Repaint();
         }
 
-        void Changed()
+        /// <summary>지금 화면에 넣은 조건. 재료 값이 숫자가 아니면 어떤 결과와도 맞지 않는다.</summary>
+        string CurrentKey()
         {
-            stale = result != null;                                     // 조건이 바뀌면 지금 결과는 옛것이다
-            Repaint();
+            try { return AnalysisSpec.ResultKey(analysis == 1, MaterialValue(out _), LevelIds[level], spec.Conditions); }
+            catch (FeaException) { return null; }
         }
 
         /// <summary>면 색과 하중 화살표를 지금 조건에 맞춘다.</summary>
@@ -252,6 +255,7 @@ namespace FeaUnity
         void Update()
         {
             while (later.Count > 0) later.Dequeue()();
+            stale = result != null && CurrentKey() != resultKey;        // 되돌리면 경고도 사라진다
             if (view.ShowingResult)
             {
                 float wave = !animate ? 1 : resultIsModal ? Mathf.Sin(Time.time * 4) : 0.5f - 0.5f * Mathf.Cos(Time.time * 2.5f);
@@ -337,7 +341,7 @@ namespace FeaUnity
             {
                 string name = i < materials.Count ? materials[i]["name"].Str() : "직접 입력 (3D프린팅 재료 등)";
                 if (ui.Check(name, materialIndex == i, GUILayout.ExpandWidth(true)) && materialIndex != i)
-                { materialIndex = i; if (result != null) stale = true; }
+                    materialIndex = i;
             }
             if (materialIndex < materials.Count)
             {
@@ -392,7 +396,7 @@ namespace FeaUnity
                 var c = spec.Conditions[i];
                 GUILayout.BeginHorizontal();
                 ui.Colored(c.Label, ui.Text, c.Kind == ConditionKind.Fixed ? Ui.Accent : Ui.Bad);
-                if (ui.Press("삭제", null, ui.W(46))) later.Enqueue(() => { spec.Conditions.Remove(c); Changed(); });
+                if (ui.Press("삭제", null, ui.W(46))) later.Enqueue(() => { spec.Conditions.Remove(c); Repaint(); });
                 GUILayout.EndHorizontal();
             }
             ui.Rule();
