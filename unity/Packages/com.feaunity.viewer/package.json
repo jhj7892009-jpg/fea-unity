@@ -1,0 +1,11 @@
+{
+  "name": "com.feaunity.viewer",
+  "version": "0.1.0",
+  "displayName": "FEA Unity",
+  "description": "부품 파일을 열어 응력, 변형, 고유진동수를 보는 화면. 계산은 별도 프로그램인 feaengine이 한다.",
+  "unity": "6000.0",
+  "license": "GPL-3.0-or-later WITH Unity linking exception (LICENSE.md)",
+  "dependencies": {
+    "com.unity.modules.imgui": "1.0.0"
+  }
+}

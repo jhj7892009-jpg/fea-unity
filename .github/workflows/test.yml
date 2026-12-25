@@ -1,0 +1,19 @@
+name: engine tests
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y calculix-ccx libglu1-mesa libxcursor1 libxft2 libxinerama1
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+        working-directory: engine
+      - run: python -m pytest -q tests
+        working-directory: engine
+        env: { PYTHONUTF8: "1" }

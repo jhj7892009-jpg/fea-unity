@@ -1,0 +1,1 @@
+{ "name": "FeaUnity.Runtime", "rootNamespace": "FeaUnity", "references": ["FeaUnity.Client"], "autoReferenced": true }

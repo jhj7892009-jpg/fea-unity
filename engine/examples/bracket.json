@@ -1,0 +1,9 @@
+{
+  "analysis": "static",
+  "material": "al6061-t6",
+  "mesh": { "level": "coarse" },
+  "fixed": [{ "faces": [6, 7], "dirs": "xyz" }],
+  "loads": [{ "type": "force", "faces": [12], "newton": [0, 0, -150] }],
+  "verify": true,
+  "ccx": false
+}

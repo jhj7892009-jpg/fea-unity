@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+engine/ccx/
+result.json
+result.bin
+# Unity가 자동으로 만드는 폴더
+unity/Library/
+unity/Temp/
+unity/Logs/
+unity/obj/
+unity/UserSettings/
+unity/Build/
+unity/*.csproj
+unity/*.sln
+.vs/
