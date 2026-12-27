@@ -70,15 +70,15 @@ def static(K, F, fixed, xyz, method="auto"):
     return u, "직접법 (PARDISO)" if pypardiso else "직접법 (SuperLU)"
 
 
-def modal(K, M, fixed, count=6):
+def modal(K, M, fixed, count=6, left=None):
     """낮은 고유진동수부터 count개. 반환: (진동수 Hz, 모양 n x count)
-    고정이 없으면 강체 운동(0 Hz) 6개를 빼고 돌려준다."""
+    left: 남아 있는 강체 운동의 수(free_motions). 그만큼의 0 Hz를 빼고 돌려준다."""
     n = K.shape[0]
     free = np.setdiff1d(np.arange(n), fixed)
     A, B = K[free][:, free].tocsc(), M[free][:, free].tocsc()
-    skip = 0 if len(fixed) else 6
-    # 고정이 없으면 K가 특이행렬이라 기준점을 살짝 아래로 옮긴다
-    sigma = 0.0 if len(fixed) else -1e-7 * A.diagonal().sum() / B.diagonal().sum()
+    skip = left if left is not None else 0 if len(fixed) else 6
+    # 움직일 수 있는 방향이 남으면 K가 특이행렬이라 기준점을 살짝 아래로 옮긴다
+    sigma = 0.0 if not skip else -1e-7 * A.diagonal().sum() / B.diagonal().sum()
     S = (A - sigma * B).tocsr()
     op = None
     if pypardiso:

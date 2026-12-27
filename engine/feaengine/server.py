@@ -14,6 +14,7 @@ import os
 import queue
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -29,9 +30,25 @@ def _child(args):
     env["PYTHONPATH"] = os.pathsep.join(
         [str(Path(__file__).resolve().parent.parent)] + [p for p in [env.get("PYTHONPATH")] if p])
     cmd = [sys.executable] + ([] if getattr(sys, "frozen", False) else ["-m", "feaengine"]) + args
-    flags = {"creationflags": 0x08000000} if os.name == "nt" else {}
+    flags = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
     return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                             env=env, encoding="utf-8", errors="replace", **flags)
+
+
+def _kill_tree(p):
+    """계산 프로세스와 그것이 켠 CalculiX까지 함께 끝낸다"""
+    if p.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, timeout=10,
+                           creationflags=0x08000000)
+        else:
+            os.killpg(p.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if p.poll() is None:
+        p.kill()
 
 
 class Engine:
@@ -78,7 +95,7 @@ class Engine:
             if j["state"] in ("waiting", "running"):
                 j.update(state="cancelled", message="취소했습니다")
                 if j["_proc"]:
-                    j["_proc"].kill()
+                    _kill_tree(j["_proc"])
 
     def _worker(self):
         while True:                                 # 한 번에 하나씩만 계산한다

@@ -180,3 +180,33 @@ def test_calculix_runs_on_one_thread(box, tmp_path, monkeypatch):
     with pytest.raises(FeaError, match="여기까지"):
         ccx.cross_check(tmp_path, box, verify.AL, np.zeros(box.dof), np.zeros(0, int), np.zeros(box.dof))
     assert seen["OMP_NUM_THREADS"] == seen["NUMBER_OF_CPUS"] == "1"
+
+
+@pytest.mark.parametrize("dirs, left", [("z", 3), ("xz", 1)])
+def test_loose_part_has_no_fake_zero_frequency(tmp_path, dirs, left):
+    """한두 방향만 고정하면 남는 강체 운동(0 Hz)을 빼고, 고정이 부족하다고 알려야 한다"""
+    f = mesh.import_copy(BRACKET, tmp_path)
+    with mesh.session():
+        mesh.load_shape(f)
+        base = [x["id"] for x in mesh.preview()["faces"] if abs(x["center"][2]) < 1e-6]
+    s, _ = analysis.run(f, {**SPEC, "analysis": "modal", "fixed": [{"faces": base, "dirs": dirs}]}, tmp_path)
+    level = {c["id"]: c for c in s["checks"]}
+    assert min(s["frequencies_hz"]) > 100 and len(s["frequencies_hz"]) == 6
+    assert level["residual"]["level"] == "ok"
+    assert level["free"]["level"] == "warn" and f"{left}가지" in level["free"]["text"]
+
+
+@pytest.mark.parametrize("bad", [-5, float("nan"), float("inf")])
+def test_bad_strength_is_refused(bad):
+    with pytest.raises(FeaError, match="강도"):
+        resolve({"E": 2300, "nu": .35, "rho": 1.24, "yield": bad})
+    assert resolve({"E": 2300, "nu": .35, "rho": 1.24, "yield": 0})["yield"] == 0
+
+
+def test_calculix_uses_coarse_mesh_when_too_big(tmp_path, monkeypatch):
+    f, seen = mesh.import_copy(BRACKET, tmp_path), []
+    monkeypatch.setattr(ccx, "MAX_DOF", 15000)
+    monkeypatch.setattr(ccx, "cross_check", lambda wd, m, *a: seen.append(m.dof) or 0.0)
+    s, _ = analysis.run(f, {**SPEC, "verify": True, "ccx": True, "mesh": {"size_mm": 3}}, tmp_path)
+    assert s["dof"] > 15000 and seen == [s["convergence"]["coarse_dof"]] == [s["ccx_dof"]]
+    assert next(c for c in s["checks"] if c["id"] == "ccx")["text"].startswith("거친 메시")

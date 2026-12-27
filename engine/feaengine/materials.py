@@ -25,6 +25,8 @@ def resolve(m):
         raise FeaError("재료 값(E, 푸아송비, 밀도)을 숫자로 넣어 주세요.")
     if not (E > 0 and rho > 0 and 0 <= nu < 0.495):
         raise FeaError("재료 값이 범위를 벗어났습니다. E와 밀도는 0보다 크고, 푸아송비는 0~0.49여야 합니다.")
+    if not (sy >= 0 and np.isfinite([E, rho, sy]).all()):
+        raise FeaError("강도는 0보다 커야 합니다. 모르면 0을 넣으세요. 그러면 안전율은 계산하지 않습니다.")
     return {"name": m.get("name", "직접 입력"), "E": E, "nu": nu, "rho": rho * 1e-9, "yield": sy}
 
 

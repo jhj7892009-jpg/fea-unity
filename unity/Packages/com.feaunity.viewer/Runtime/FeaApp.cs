@@ -150,7 +150,7 @@ namespace FeaUnity
         {
             spec.Modal = analysis == 1;
             spec.MeshLevel = LevelIds[level];
-            spec.Material = MaterialValue(out yieldStress);
+            spec.Material = MaterialValue(out double strength);
             string key = CurrentKey();
             progress = 0;
             status = "계산을 맡기는 중";
@@ -175,6 +175,8 @@ namespace FeaUnity
                 summary = s["summary"];
                 result = r;
                 resultIsModal = spec.Modal;
+                yieldStress = strength;                                 // 실패하거나 취소하면 전 결과의 강도를 그대로 둔다
+                if (yieldStress <= 0 && field == 2) field = 0;          // 강도가 없으면 안전율 탭도 없다
                 resultView = true; stale = false; resultKey = key;
                 mode = 0; deform = 1; range = 1;
                 animate = resultIsModal;
@@ -195,6 +197,7 @@ namespace FeaUnity
             for (int i = 0; i < 4; i++)
                 if (!Ui.TryNumber(custom[i], out v[i])) throw new FeaException("재료 값을 숫자로 넣어 주세요.");
             strength = v[3];
+            if (strength < 0) throw new FeaException("강도는 0보다 커야 합니다. 모르면 0을 넣으세요. 그러면 안전율은 나오지 않습니다.");
             return new Dictionary<string, object>
             { ["name"] = "직접 입력", ["E"] = v[0], ["nu"] = v[1], ["rho"] = v[2], ["yield"] = v[3] };
         }

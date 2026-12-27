@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 import pytest
-from feaengine import binfile
+from feaengine import binfile, server
 
 ROOT = Path(__file__).parent.parent
 BRACKET = ROOT / "examples" / "bracket.step"
@@ -89,3 +89,23 @@ def test_wrong_token(call):
     with pytest.raises(urllib.error.HTTPError) as e:
         call("POST", "/models", {"path": str(BRACKET)}, key="wrong")
     assert e.value.code == 403
+
+
+def test_cancel_also_stops_programs_it_started(tmp_path):
+    """계산이 켠 프로그램(CalculiX)까지 꺼져야 한다. 손자 프로세스가 파일에 계속 쓰는지로 확인한다."""
+    beat = tmp_path / "beat.txt"
+    child = f"import time\nwhile True:\n    open({str(beat)!r}, 'a').write('x'); time.sleep(.05)"
+    (tmp_path / "parent.py").write_text(f"import subprocess, sys\nsubprocess.run([sys.executable, '-c', {child!r}])",
+                                        encoding="utf-8")
+    flags = {} if sys.platform == "win32" else {"start_new_session": True}
+    p = subprocess.Popen([sys.executable, str(tmp_path / "parent.py")], **flags)
+    for _ in range(200):
+        if beat.is_file() and beat.stat().st_size:
+            break
+        time.sleep(.05)
+    server._kill_tree(p)
+    p.wait(10)
+    time.sleep(.3)
+    size = beat.stat().st_size
+    time.sleep(.6)
+    assert size > 0 and beat.stat().st_size == size

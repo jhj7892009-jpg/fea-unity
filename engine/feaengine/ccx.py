@@ -8,6 +8,8 @@ from . import FeaError
 
 NAMES = ["ccx", "ccx_i4_static", "ccx_dynamic", "ccx_static", "ccx_MT", "ccx_2.24", "ccx_2.23", "ccx_2.22", "ccx_2.21"]
 
+MAX_DOF = 250_000       # 검산 상한. 한 스레드로 풀기 때문에 이보다 크면 너무 오래 걸린다
+
 
 def find():
     """환경 변수 FEA_CCX -> engine/ccx 폴더 -> PATH 순서로 실행 파일을 찾는다"""
@@ -40,7 +42,7 @@ def write_input(path, mesh, mat, F, fixed):
         h.write("*NODE PRINT, NSET=NALL\nU\n*END STEP\n")
 
 
-def cross_check(workdir, mesh, mat, F, fixed, u, max_dof=200_000):
+def cross_check(workdir, mesh, mat, F, fixed, u, max_dof=MAX_DOF):
     """반환: 최대 변위 기준 상대 차이. 1e-5 이하면 두 엔진이 같은 답을 낸 것이다."""
     exe = find()
     if not exe:

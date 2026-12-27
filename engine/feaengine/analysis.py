@@ -87,7 +87,8 @@ def run(path, spec, workdir, progress=lambda p, t: None):
         K = assemble.stiffness(m.xyz, m.conn, elasticity(mat["E"], mat["nu"]))
         M = assemble.mass(m.xyz, m.conn, mat["rho"])
         progress(0.45, "고유진동수를 구하는 중")
-        f, phi = solve.modal(K, M, fixed, int(spec.get("modes", 6)))
+        left = solve.free_motions(m.xyz, fixed)
+        f, phi = solve.modal(K, M, fixed, int(spec.get("modes", 6)), left)
         for i in range(len(f)):
             s = phi[:, i].reshape(-1, 3)
             arrays[f"mode{i + 1}"] = (s / np.linalg.norm(s, axis=1).max())[used]    # 최대 1로 맞춤
@@ -100,6 +101,9 @@ def run(path, spec, workdir, progress=lambda p, t: None):
                              else "진동수 계산의 오차가 큽니다. 메시를 바꿔 보세요."))
         if not len(fixed):
             checks.append(_check("free", True, "고정 없이 공중에 떠 있는 상태로 계산함"))
+        elif left:
+            checks.append(_check("free", False, f"부품이 아직 {left}가지 방향으로 통째로 움직일 수 있습니다. 그 움직임(0 Hz)은 "
+                                 "빼고 보여 줍니다. 일부러 그런 것이 아니면 고정을 더하세요."))
     else:
         progress(0.2, "강성행렬을 조립하고 푸는 중")
         r = _solve_static(m, mat, spec, lambda p: progress(0.2 + 0.2 * p, "강성행렬을 조립하고 푸는 중"))
@@ -125,6 +129,7 @@ def run(path, spec, workdir, progress=lambda p, t: None):
         checks.append(_check("balance", gap < 1e-3, "반력과 하중이 맞음" if gap < 1e-3 else
                              f"반력과 하중이 {gap:.1%} 다릅니다. 이 결과는 쓰지 마세요.",
                              None if gap < 1e-3 else "fail"))
+        q = None
         if verify and rough is None:
             checks.append(_check("conv_none", False, "이 부품은 메시를 바꿔 비교할 수 없었습니다. "
                                  "최대 응력이 얼마나 정확한지 확인되지 않았습니다."))
@@ -150,10 +155,14 @@ def run(path, spec, workdir, progress=lambda p, t: None):
         if spec.get("ccx"):
             progress(0.85, "CalculiX로 검산하는 중")
             try:
-                d = ccx.cross_check(workdir, m, mat, r["F"], r["fixed"], r["u"])
-                summary["ccx_diff"] = d
-                checks.append(_check("ccx", d < 1e-5, f"CalculiX와 변위가 같음 (차이 {d:.0e})" if d < 1e-5
-                                     else f"CalculiX와 변위가 {d:.2%} 다릅니다."))
+                # 결과 메시가 상한보다 크면, 같은 조건으로 이미 푼 거친 메시에서 두 엔진을 비교한다
+                small = q is not None and m.dof > ccx.MAX_DOF
+                cm, cr = (rough, q) if small else (m, r)
+                d = ccx.cross_check(workdir, cm, mat, cr["F"], cr["fixed"], cr["u"])
+                summary["ccx_diff"], summary["ccx_dof"] = d, cm.dof
+                where = f"거친 메시({cm.dof:,} 자유도)에서 " if small else ""
+                checks.append(_check("ccx", d < 1e-5, f"{where}CalculiX와 변위가 같음 (차이 {d:.0e})" if d < 1e-5
+                                     else f"{where}CalculiX와 변위가 {d:.2%} 다릅니다."))
             except FeaError as e:
                 checks.append(_check("ccx", False, str(e)))
     summary["checks"] = checks
